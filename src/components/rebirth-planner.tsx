@@ -30,7 +30,10 @@ import {
 const legacyStorageKey = "droidtycoon-helper:rebirth-planner";
 const storageKey = "droidtycoon-helper:rebirth-planner:owned-droids";
 const pathStorageKey = "droidtycoon-helper:rebirth-planner:path";
+const currentRebirthStorageKey = "droidtycoon-helper:rebirth-planner:current-rebirth";
 const notOwnedValue = "not-owned";
+const selectClassName =
+  "max-w-full rounded-md border border-input bg-card px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 type OwnedDroids = Map<string, DroidVariant>;
 
 function variantRank(variant: DroidVariant | undefined) {
@@ -96,6 +99,16 @@ function loadPathIndex() {
   }
 }
 
+function loadCurrentRebirth() {
+  try {
+    const savedLevel = Number(window.localStorage.getItem(currentRebirthStorageKey));
+    if (Number.isInteger(savedLevel) && savedLevel >= 0) return savedLevel;
+  } catch {
+    // Show all requirements when browser storage is unavailable.
+  }
+  return 0;
+}
+
 function ObtainedDroids({
   droids,
   onVariantChange,
@@ -155,8 +168,11 @@ function ObtainedDroids({
 
 export function RebirthPlanner() {
   const [pathIndex, setPathIndex] = useState(loadPathIndex);
+  const [savedCurrentRebirth, setCurrentRebirth] = useState(loadCurrentRebirth);
   const [ownedDroids, setOwnedDroids] = useState(() => loadOwnedDroids());
   const [saveFailed, setSaveFailed] = useState(false);
+  const path = rebirthPaths[pathIndex];
+  const currentRebirth = savedCurrentRebirth <= path.length ? savedCurrentRebirth : 0;
 
   useEffect(() => {
     try {
@@ -229,6 +245,15 @@ export function RebirthPlanner() {
     }
   }
 
+  function changeCurrentRebirth(level: number) {
+    setCurrentRebirth(level);
+    try {
+      window.localStorage.setItem(currentRebirthStorageKey, String(level));
+    } catch {
+      // The filter stays usable when browser storage is unavailable.
+    }
+  }
+
   return (
     <section className="my-10 mobile:my-6">
       <h1 className="text-3xl font-bold tracking-tight">Rebirth planner</h1>
@@ -237,20 +262,38 @@ export function RebirthPlanner() {
         for each droid. Lower variants are checked automatically.
       </p>
 
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <Label htmlFor="rebirth-path">Rebirth path</Label>
-        <select
-          id="rebirth-path"
-          value={pathIndex}
-          onChange={(event) => changePath(Number(event.target.value))}
-          className="max-w-full rounded-md border border-input bg-card px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          {rebirthPaths.map((_, index) => (
-            <option key={index} value={index}>
-              Path {index + 1}
-            </option>
-          ))}
-        </select>
+      <div className="mt-5 flex flex-wrap gap-x-5 gap-y-3">
+        <div className="flex items-center gap-3">
+          <Label htmlFor="rebirth-path">Rebirth path</Label>
+          <select
+            id="rebirth-path"
+            value={pathIndex}
+            onChange={(event) => changePath(Number(event.target.value))}
+            className={selectClassName}
+          >
+            {rebirthPaths.map((_, index) => (
+              <option key={index} value={index}>
+                Path {index + 1}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex items-center gap-3">
+          <Label htmlFor="current-rebirth">Current rebirth</Label>
+          <select
+            id="current-rebirth"
+            value={currentRebirth}
+            onChange={(event) => changeCurrentRebirth(Number(event.target.value))}
+            className={selectClassName}
+          >
+            <option value={0}>0</option>
+            {path.map((_, index) => (
+              <option key={index + 1} value={index + 1}>
+                {index + 1}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
       {saveFailed && (
         <p role="status" className="mt-3 text-sm text-muted-foreground">
@@ -263,7 +306,7 @@ export function RebirthPlanner() {
         <Card className="min-w-0 overflow-hidden border-border py-0">
           <Table className="[&_tr]:border-border">
             <TableCaption className="sr-only">
-              Droid requirements for Path {pathIndex + 1}
+              Upcoming droid requirements for Path {pathIndex + 1}
             </TableCaption>
             <TableHeader className="bg-muted/30">
               <TableRow>
@@ -276,7 +319,15 @@ export function RebirthPlanner() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rebirthPaths[pathIndex].map((droids, index) => {
+              {currentRebirth === path.length && (
+                <TableRow>
+                  <TableCell colSpan={2} className="px-4 py-3 text-muted-foreground">
+                    No upcoming rebirths on this path.
+                  </TableCell>
+                </TableRow>
+              )}
+              {path.slice(currentRebirth).map((droids, index) => {
+                const level = currentRebirth + index + 1;
                 const requirements = droids.map(([name, variant]) => {
                   const ownedRank = variantRank(ownedDroids.get(name));
                   const requiredRank = variantRank(variant);
@@ -290,9 +341,9 @@ export function RebirthPlanner() {
                 const missing = requirements.filter(({ checked }) => !checked).length;
 
                 return (
-                  <TableRow key={index}>
+                  <TableRow key={level}>
                     <TableHead scope="row" className="py-3 pl-4 tabular-nums">
-                      {index + 1}
+                      {level}
                       <span className="mt-1 block text-xs font-normal text-muted-foreground">
                         {missing === 0 ? "Droids ready" : `${missing} missing`}
                       </span>
@@ -300,7 +351,7 @@ export function RebirthPlanner() {
                     <TableCell className="px-4 py-3 whitespace-normal">
                       <ul className="grid grid-cols-3 gap-x-4 gap-y-2 mobile:grid-cols-1">
                         {requirements.map(({ name, variant, checked, covered }, droidIndex) => {
-                          const id = `rebirth-droid-${index + 1}-${droidIndex + 1}`;
+                          const id = `rebirth-droid-${level}-${droidIndex + 1}`;
 
                           return (
                             <li key={name} className="flex items-start gap-2">
