@@ -1,6 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import {
   calculateCrits,
+  MAX_ECHO_CAP_LEVEL,
+  MAX_ECHO_CHANCE_LEVEL,
   MAX_MULTI_CRIT_LEVEL,
   rankCritUpgrades,
 } from "../crit-calculations";
@@ -8,20 +10,19 @@ import { Card, CardHeader } from "./ui/card";
 import { Checkbox } from "./ui/checkbox";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "./ui/table";
 
 const fields = [
   { name: "chance", label: "Crit Chance level" },
   { name: "amount", label: "Crit Amount level" },
   { name: "multiCrit", label: "Multi Crit level", max: MAX_MULTI_CRIT_LEVEL },
   { name: "swing", label: "Normal swing time (seconds)", decimal: true },
+  {
+    name: "echoChance",
+    label: "Echo Strike Chance level",
+    max: MAX_ECHO_CHANCE_LEVEL,
+  },
+  { name: "echoAmount", label: "Echo Strike Amount level" },
+  { name: "echoCap", label: "Echo Strike Cap level", max: MAX_ECHO_CAP_LEVEL },
 ] as const;
 
 const storageKey = "droidtycoon-helper:crit-calculator";
@@ -30,6 +31,9 @@ const defaultInputs = {
   amount: "0",
   multiCrit: "0",
   swing: "10",
+  echoChance: "0",
+  echoAmount: "0",
+  echoCap: "0",
   chopper: false,
   critExpert: false,
 };
@@ -64,12 +68,13 @@ const numberFormat = new Intl.NumberFormat(undefined, {
 const efficiencyFormat = new Intl.NumberFormat(undefined, {
   maximumSignificantDigits: 4,
 });
-const percentFormat = new Intl.NumberFormat(undefined, {
-  style: "percent",
-  maximumFractionDigits: 4,
-});
 const panelClass = "min-w-0 gap-4 border-border p-6 mobile:p-4";
 const mutedClass = "text-sm text-muted-foreground";
+
+function invalidLevel(input: string, max = Number.MAX_SAFE_INTEGER) {
+  const level = Number(input);
+  return !input || !Number.isSafeInteger(level) || level < 0 || level > max;
+}
 
 export function CritCalculator() {
   const id = useId();
@@ -99,27 +104,26 @@ export function CritCalculator() {
     amount: Number(inputs.amount),
     multiCrit: Number(inputs.multiCrit),
     swing: Number(inputs.swing),
+    echoChance: Number(inputs.echoChance),
+    echoAmount: Number(inputs.echoAmount),
+    echoCap: Number(inputs.echoCap),
   };
   const invalid = {
-    chance:
-      !inputs.chance ||
-      !Number.isSafeInteger(values.chance) ||
-      values.chance < 0,
-    amount:
-      !inputs.amount ||
-      !Number.isSafeInteger(values.amount) ||
-      values.amount < 0,
-    multiCrit:
-      !inputs.multiCrit ||
-      !Number.isInteger(values.multiCrit) ||
-      values.multiCrit < 0 ||
-      values.multiCrit > MAX_MULTI_CRIT_LEVEL,
+    chance: invalidLevel(inputs.chance),
+    amount: invalidLevel(inputs.amount),
+    multiCrit: invalidLevel(inputs.multiCrit, MAX_MULTI_CRIT_LEVEL),
     swing: !Number.isFinite(values.swing) || values.swing <= 0,
+    echoChance: invalidLevel(inputs.echoChance, MAX_ECHO_CHANCE_LEVEL),
+    echoAmount: invalidLevel(inputs.echoAmount),
+    echoCap: invalidLevel(inputs.echoCap, MAX_ECHO_CAP_LEVEL),
   };
   const build = {
     chanceLevel: values.chance,
     amountLevel: values.amount,
     multiCritLevel: values.multiCrit,
+    echoChanceLevel: values.echoChance,
+    echoAmountLevel: values.echoAmount,
+    echoCapLevel: values.echoCap,
     normalSwing: values.swing,
     chopper,
     critExpert,
@@ -135,7 +139,7 @@ export function CritCalculator() {
     <section className="my-10 mobile:my-6">
       <h1 className="text-3xl font-bold tracking-tight">Crit calculator</h1>
       <p className={`mt-2 ${mutedClass}`}>
-        See how your Nova Shop upgrades affect pickaxe swings during crafting.
+        Get a recommendation for which Nova Shop upgrade to buy next.
       </p>
 
       <div className="mt-5 grid items-start gap-4 min-[721px]:grid-cols-2">
@@ -202,126 +206,59 @@ export function CritCalculator() {
           </p>
         </Card>
 
-        <div className="grid min-w-0 gap-4">
-          {bestUpgrade && (
-            <Card className={`@container ${panelClass}`}>
-              <CardHeader className="block px-0">
-                <h2 className="text-lg font-bold">What to upgrade</h2>
-              </CardHeader>
-              <div className="block rounded-lg bg-accent px-4 py-3">
-                <h2 className={mutedClass}>Next upgrade</h2>
-                {bestUpgrade.improvesSwing ? (
-                  <p className="text-3xl font-bold wrap-break-word text-accent-foreground tabular-nums">
-                    {bestUpgrade.name} {numberFormat.format(bestUpgrade.level)}
-                  </p>
-                ) : (
-                  <p className="font-semibold text-accent-foreground">
-                    The available upgrades save no extra time per swing.
-                  </p>
-                )}
-              </div>
-              <ul
-                aria-label="Available upgrades ranked by time saved per Nova Crystal"
-                className="divide-y divide-border"
-              >
-                {upgrades.map(
-                  ({ name, level, price, extraTime, timePerCrystal }) => (
-                    <li
-                      key={name}
-                      className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0 @md:grid-cols-[1fr_auto]"
-                    >
-                      <div>
-                        <p className="text-sm font-medium">
-                          {name} {numberFormat.format(level)}
-                        </p>
-                        <p className={mutedClass}>
-                          {numberFormat.format(price)} Nova Crystals · +
-                          {efficiencyFormat.format(extraTime)} s per swing
-                        </p>
-                      </div>
-                      <p className="text-sm font-semibold tabular-nums">
-                        {efficiencyFormat.format(timePerCrystal)} s per swing
-                        per Nova Crystal
-                      </p>
-                    </li>
-                  ),
-                )}
-              </ul>
-            </Card>
-          )}
-
-          <Card className={panelClass}>
+        {bestUpgrade && (
+          <Card className={`@container ${panelClass}`}>
             <CardHeader className="block px-0">
-              <h2 className="text-lg font-bold">Swing results</h2>
+              <h2 className="text-lg font-bold">What to upgrade</h2>
             </CardHeader>
-            {result && Number.isFinite(result.average) ? (
-              <>
-                <div className="rounded-lg bg-accent px-4 py-3">
-                  <p className={mutedClass}>Average time removed per swing</p>
-                  <output className="text-3xl font-bold text-accent-foreground tabular-nums">
-                    {numberFormat.format(result.average)} s
-                  </output>
-                </div>
-                <p className={mutedClass}>
-                  {percentFormat.format(result.chance)} total Crit Chance ·{" "}
-                  {numberFormat.format(result.amount)}× Crit Amount
+            <div className="block rounded-lg bg-accent px-4 py-3">
+              <h2 className={mutedClass}>Next upgrade</h2>
+              {bestUpgrade.improvesSwing ? (
+                <p className="text-3xl font-bold wrap-break-word text-accent-foreground tabular-nums">
+                  {bestUpgrade.name} {numberFormat.format(bestUpgrade.level)}
                 </p>
-                <Table
-                  className="tabular-nums"
-                  aria-label="Exact crit outcomes"
-                >
-                  <TableHeader>
-                    <TableRow className="border-border hover:bg-transparent">
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-0 pb-2 text-muted-foreground"
-                      >
-                        Outcome
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-0 pb-2 text-right text-muted-foreground"
-                      >
-                        Odds
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="h-auto px-0 pb-2 text-right text-muted-foreground"
-                      >
-                        Time removed
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {result.outcomes.map(
-                      ({ crits, probability, timeRemoved }) => (
-                        <TableRow key={crits} className="border-border">
-                          <TableHead scope="row" className="h-auto px-0 py-2">
-                            {crits === 0 ? "No crit" : `Crit ×${crits}`}
-                          </TableHead>
-                          <TableCell className="px-0 text-right">
-                            {probability > 0 && probability < 0.000001
-                              ? `<${percentFormat.format(0.000001)}`
-                              : percentFormat.format(probability)}
-                          </TableCell>
-                          <TableCell className="px-0 text-right">
-                            {numberFormat.format(timeRemoved)} s
-                          </TableCell>
-                        </TableRow>
-                      ),
-                    )}
-                  </TableBody>
-                </Table>
-              </>
-            ) : (
-              <p role="status" className={mutedClass}>
-                {result
-                  ? "Enter a smaller normal swing time."
-                  : `Enter whole upgrade levels of 0 or more, Multi Crit from 0 to ${MAX_MULTI_CRIT_LEVEL}, and a positive normal swing time.`}
-              </p>
-            )}
+              ) : (
+                <p className="font-semibold text-accent-foreground">
+                  The available upgrades save no extra time per swing.
+                </p>
+              )}
+            </div>
+            <ul
+              aria-label="Available upgrades ranked by time saved per Nova Crystal"
+              className="divide-y divide-border"
+            >
+              {upgrades.map(
+                ({ name, level, price, extraTime, timePerCrystal }) => (
+                  <li
+                    key={name}
+                    className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0 @md:grid-cols-[1fr_auto]"
+                  >
+                    <div>
+                      <p className="text-sm font-medium">
+                        {name} {numberFormat.format(level)}
+                      </p>
+                      <p className={mutedClass}>
+                        {numberFormat.format(price)} Nova Crystals · +
+                        {efficiencyFormat.format(extraTime)} s per swing
+                      </p>
+                    </div>
+                    <p className="text-sm font-semibold tabular-nums">
+                      {efficiencyFormat.format(timePerCrystal)} s per swing
+                      per Nova Crystal
+                    </p>
+                  </li>
+                ),
+              )}
+            </ul>
           </Card>
-        </div>
+        )}
+        {(!result || !Number.isFinite(result.average)) && (
+          <p role="status" className={mutedClass}>
+            {result
+              ? "Enter a smaller normal swing time."
+              : `Enter whole upgrade levels of 0 or more and a positive normal swing time. Maximum levels are ${MAX_MULTI_CRIT_LEVEL} for Multi Crit, ${MAX_ECHO_CHANCE_LEVEL} for Echo Strike Chance, and ${MAX_ECHO_CAP_LEVEL} for Echo Strike Cap.`}
+          </p>
+        )}
       </div>
     </section>
   );

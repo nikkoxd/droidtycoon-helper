@@ -1,4 +1,4 @@
-import { Calculator, ClipboardList, Layers3 } from "lucide-react";
+import { Calculator, ChevronsUp, ClipboardList, Layers3 } from "lucide-react";
 import { TrackerCard, type TrackerCardProps } from "./tracker-card";
 
 export const modules: TrackerCardProps[] = [
@@ -13,10 +13,18 @@ export const modules: TrackerCardProps[] = [
   {
     icon: Calculator,
     title: "Crit calculator",
-    description: "Calculate crit odds and crafting time per swing.",
+    description: "Get upgrade recommendations to save crafting time.",
     color: "violet",
     status: "Available",
     slug: "crit-calculator",
+  },
+  {
+    icon: ChevronsUp,
+    title: "Upgrade costs",
+    description: "Compare Upgrade Chip costs by droid rarity.",
+    color: "peach",
+    status: "Available",
+    slug: "upgrade-costs",
   },
 ];
 

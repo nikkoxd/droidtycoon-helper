@@ -5,6 +5,7 @@ import { PageContainer } from "./components/page-container";
 import { SiteFooter } from "./components/site-footer";
 import { SiteHeader } from "./components/site-header";
 import { modules, TrackerSection } from "./components/tracker-section";
+import { UpgradeCosts } from "./components/upgrade-costs";
 
 export function App() {
   return (
@@ -31,6 +32,7 @@ function TrackerPage() {
   return (
     <Page trackerTitle={module.title}>
       {slug === "crit-calculator" && <CritCalculator />}
+      {slug === "upgrade-costs" && <UpgradeCosts />}
     </Page>
   );
 }
