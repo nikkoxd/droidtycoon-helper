@@ -7,6 +7,7 @@ import {
   type DroidVariant,
 } from "../rebirth-requirements";
 import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Checkbox } from "./ui/checkbox";
 import {
@@ -28,13 +29,19 @@ import {
 } from "./ui/table";
 
 const legacyStorageKey = "droidtycoon-helper:rebirth-planner";
-const storageKey = "droidtycoon-helper:rebirth-planner:owned-droids";
+const ownedDroidsStorageKey = "droidtycoon-helper:rebirth-planner:owned-droids";
 const pathStorageKey = "droidtycoon-helper:rebirth-planner:path";
 const currentRebirthStorageKey = "droidtycoon-helper:rebirth-planner:current-rebirth";
+const progressStorageKey = "droidtycoon-helper:rebirth-planner:progress";
 const notOwnedValue = "not-owned";
 const selectClassName =
   "max-w-full rounded-md border border-input bg-card px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 type OwnedDroids = Map<string, DroidVariant>;
+type PlannerProgress = {
+  pathIndex: number;
+  currentRebirth: number;
+  ownedDroids: OwnedDroids;
+};
 
 function variantRank(variant: DroidVariant | undefined) {
   return variant === undefined ? -1 : droidVariants.indexOf(variant);
@@ -50,8 +57,7 @@ function variantLabel(variant: DroidVariant) {
     : variant[0].toUpperCase() + variant.slice(1);
 }
 
-function parseOwnedDroids(json: string): OwnedDroids {
-  const saved: unknown = JSON.parse(json);
+function parseOwnedDroids(saved: unknown): OwnedDroids {
   const droids: OwnedDroids = new Map();
 
   if (Array.isArray(saved)) {
@@ -75,38 +81,41 @@ function parseOwnedDroids(json: string): OwnedDroids {
   return droids;
 }
 
-function loadOwnedDroids(fallback: OwnedDroids = new Map()) {
+function loadPreviousOwnedDroids(storage: Storage) {
+  try {
+    return parseOwnedDroids(
+      JSON.parse(storage.getItem(ownedDroidsStorageKey) ?? storage.getItem(legacyStorageKey) ?? "{}"),
+    );
+  } catch {
+    return new Map<string, DroidVariant>();
+  }
+}
+
+function loadProgress(
+  fallback: PlannerProgress = { pathIndex: 0, currentRebirth: 0, ownedDroids: new Map() },
+): PlannerProgress {
   try {
     const storage = window.localStorage;
-    return parseOwnedDroids(
-      storage.getItem(storageKey) ?? storage.getItem(legacyStorageKey) ?? "{}",
-    );
+    const saved = JSON.parse(storage.getItem(progressStorageKey) ?? "null");
+    const savedPath = saved?.pathIndex ?? storage.getItem(pathStorageKey);
+    const pathIndex = Math.max(0, rebirthPaths.findIndex((_, index) => String(index) === String(savedPath)));
+    const level = Number(saved?.currentRebirth ?? storage.getItem(currentRebirthStorageKey));
+    return {
+      pathIndex,
+      currentRebirth:
+        Number.isInteger(level) && level >= 0 && level <= rebirthPaths[pathIndex].length ? level : 0,
+      ownedDroids: saved ? parseOwnedDroids(saved.ownedDroids) : loadPreviousOwnedDroids(storage),
+    };
   } catch {
     return fallback;
   }
 }
 
-function saveOwnedDroids(droids: OwnedDroids) {
-  window.localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(droids)));
-}
-
-function loadPathIndex() {
-  try {
-    const savedPath = window.localStorage.getItem(pathStorageKey);
-    return Math.max(0, rebirthPaths.findIndex((_, index) => String(index) === savedPath));
-  } catch {
-    return 0;
-  }
-}
-
-function loadCurrentRebirth() {
-  try {
-    const savedLevel = Number(window.localStorage.getItem(currentRebirthStorageKey));
-    if (Number.isInteger(savedLevel) && savedLevel >= 0) return savedLevel;
-  } catch {
-    // Show all requirements when browser storage is unavailable.
-  }
-  return 0;
+function saveProgress(progress: PlannerProgress) {
+  window.localStorage.setItem(progressStorageKey, JSON.stringify({
+    ...progress,
+    ownedDroids: Object.fromEntries(progress.ownedDroids),
+  }));
 }
 
 function ObtainedDroids({
@@ -167,51 +176,43 @@ function ObtainedDroids({
 }
 
 export function RebirthPlanner() {
-  const [pathIndex, setPathIndex] = useState(loadPathIndex);
-  const [savedCurrentRebirth, setCurrentRebirth] = useState(loadCurrentRebirth);
-  const [ownedDroids, setOwnedDroids] = useState(() => loadOwnedDroids());
+  const [progress, setProgress] = useState(() => loadProgress());
   const [saveFailed, setSaveFailed] = useState(false);
+  const { pathIndex, currentRebirth, ownedDroids } = progress;
   const path = rebirthPaths[pathIndex];
-  const currentRebirth = savedCurrentRebirth <= path.length ? savedCurrentRebirth : 0;
 
   useEffect(() => {
-    try {
-      const storage = window.localStorage;
-      const legacy = storage.getItem(legacyStorageKey);
-      if (storage.getItem(storageKey) === null && legacy !== null) {
-        const migrated = parseOwnedDroids(legacy);
-        saveOwnedDroids(migrated);
-        setOwnedDroids(migrated);
-      }
-    } catch {
-      // Legacy checks remain readable if the migration cannot save.
-    }
-
-    function syncOwnedDroids(event: StorageEvent) {
+    function syncProgress(event: StorageEvent) {
       if (
         event.storageArea === window.localStorage &&
-        (event.key === storageKey || event.key === null)
+        (event.key === progressStorageKey || event.key === ownedDroidsStorageKey || event.key === null)
       ) {
-        setOwnedDroids(loadOwnedDroids());
+        setProgress(loadProgress());
         setSaveFailed(false);
       }
     }
 
-    window.addEventListener("storage", syncOwnedDroids);
-    return () => window.removeEventListener("storage", syncOwnedDroids);
+    window.addEventListener("storage", syncProgress);
+    return () => window.removeEventListener("storage", syncProgress);
   }, []);
 
-  function updateOwnedDroids(update: (droids: OwnedDroids) => void) {
-    const current = new Map(ownedDroids);
-    const updated = saveFailed ? current : loadOwnedDroids(current);
-    update(updated);
-    setOwnedDroids(updated);
+  function updateProgress(update: (current: PlannerProgress) => PlannerProgress) {
+    const updated = update(saveFailed ? progress : loadProgress(progress));
+    setProgress(updated);
     try {
-      saveOwnedDroids(updated);
+      saveProgress(updated);
       setSaveFailed(false);
     } catch {
       setSaveFailed(true);
     }
+  }
+
+  function updateOwnedDroids(update: (droids: OwnedDroids) => void) {
+    updateProgress((current) => {
+      const droids = new Map(current.ownedDroids);
+      update(droids);
+      return { ...current, ownedDroids: droids };
+    });
   }
 
   function updateOwnedDroid(name: string, variant: DroidVariant, checked: boolean) {
@@ -237,21 +238,30 @@ export function RebirthPlanner() {
   }
 
   function changePath(index: number) {
-    setPathIndex(index);
-    try {
-      window.localStorage.setItem(pathStorageKey, String(index));
-    } catch {
-      // The selected path stays usable when browser storage is unavailable.
-    }
+    updateProgress((current) => ({
+      ...current,
+      pathIndex: index,
+      currentRebirth: current.currentRebirth <= rebirthPaths[index].length ? current.currentRebirth : 0,
+    }));
   }
 
   function changeCurrentRebirth(level: number) {
-    setCurrentRebirth(level);
-    try {
-      window.localStorage.setItem(currentRebirthStorageKey, String(level));
-    } catch {
-      // The filter stays usable when browser storage is unavailable.
-    }
+    updateProgress((current) => ({ ...current, currentRebirth: level }));
+  }
+
+  function advanceRebirth() {
+    updateProgress((current) => ({
+      ...current,
+      currentRebirth: Math.min(current.currentRebirth + 1, rebirthPaths[current.pathIndex].length),
+    }));
+  }
+
+  function superRebirth() {
+    updateProgress((current) => ({
+      pathIndex: (current.pathIndex + 1) % rebirthPaths.length,
+      currentRebirth: 0,
+      ownedDroids: new Map(),
+    }));
   }
 
   return (
@@ -262,7 +272,7 @@ export function RebirthPlanner() {
         for each droid. Lower variants are checked automatically.
       </p>
 
-      <div className="mt-5 flex flex-wrap gap-x-5 gap-y-3">
+      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
         <div className="flex items-center gap-3">
           <Label htmlFor="rebirth-path">Rebirth path</Label>
           <select
@@ -280,20 +290,38 @@ export function RebirthPlanner() {
         </div>
         <div className="flex items-center gap-3">
           <Label htmlFor="current-rebirth">Current rebirth</Label>
-          <select
-            id="current-rebirth"
-            value={currentRebirth}
-            onChange={(event) => changeCurrentRebirth(Number(event.target.value))}
-            className={selectClassName}
-          >
-            <option value={0}>0</option>
-            {path.map((_, index) => (
-              <option key={index + 1} value={index + 1}>
-                {index + 1}
-              </option>
-            ))}
-          </select>
+          <div className="inline-flex">
+            <select
+              id="current-rebirth"
+              value={currentRebirth}
+              onChange={(event) => changeCurrentRebirth(Number(event.target.value))}
+              className={`${selectClassName} relative h-9 rounded-e-none focus-visible:z-10`}
+            >
+              <option value={0}>0</option>
+              {path.map((_, index) => (
+                <option key={index + 1} value={index + 1}>
+                  {index + 1}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              className="cursor-pointer rounded-s-none bg-green-700 text-white hover:bg-green-800"
+              onClick={advanceRebirth}
+              disabled={currentRebirth === path.length}
+            >
+              +
+            </Button>
+          </div>
         </div>
+        <Button
+          type="button"
+          className="ms-auto cursor-pointer bg-blue-700 text-white hover:bg-blue-800"
+          onClick={superRebirth}
+          title="Reset rebirth level and obtained droids, then move to the next path"
+        >
+          Super rebirth
+        </Button>
       </div>
       {saveFailed && (
         <p role="status" className="mt-3 text-sm text-muted-foreground">
