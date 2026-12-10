@@ -15,7 +15,6 @@ const fields = [
   { name: "chance", label: "Crit Chance level" },
   { name: "amount", label: "Crit Amount level" },
   { name: "multiCrit", label: "Multi Crit level", max: MAX_MULTI_CRIT_LEVEL },
-  { name: "swing", label: "Normal swing time (seconds)", decimal: true },
   {
     name: "echoChance",
     label: "Echo Strike Chance level",
@@ -25,12 +24,12 @@ const fields = [
   { name: "echoCap", label: "Echo Strike Cap level", max: MAX_ECHO_CAP_LEVEL },
 ] as const;
 
+const normalSwingSeconds = 10;
 const storageKey = "droidtycoon-helper:crit-calculator";
 const defaultInputs = {
   chance: "0",
   amount: "0",
   multiCrit: "0",
-  swing: "10",
   echoChance: "0",
   echoAmount: "0",
   echoCap: "0",
@@ -103,7 +102,6 @@ export function CritCalculator() {
     chance: Number(inputs.chance),
     amount: Number(inputs.amount),
     multiCrit: Number(inputs.multiCrit),
-    swing: Number(inputs.swing),
     echoChance: Number(inputs.echoChance),
     echoAmount: Number(inputs.echoAmount),
     echoCap: Number(inputs.echoCap),
@@ -112,7 +110,6 @@ export function CritCalculator() {
     chance: invalidLevel(inputs.chance),
     amount: invalidLevel(inputs.amount),
     multiCrit: invalidLevel(inputs.multiCrit, MAX_MULTI_CRIT_LEVEL),
-    swing: !Number.isFinite(values.swing) || values.swing <= 0,
     echoChance: invalidLevel(inputs.echoChance, MAX_ECHO_CHANCE_LEVEL),
     echoAmount: invalidLevel(inputs.echoAmount),
     echoCap: invalidLevel(inputs.echoCap, MAX_ECHO_CAP_LEVEL),
@@ -124,7 +121,7 @@ export function CritCalculator() {
     echoChanceLevel: values.echoChance,
     echoAmountLevel: values.echoAmount,
     echoCapLevel: values.echoCap,
-    normalSwing: values.swing,
+    normalSwing: normalSwingSeconds,
     chopper,
     critExpert,
   };
@@ -160,7 +157,7 @@ export function CritCalculator() {
                   type="number"
                   min={0}
                   max={"max" in limits ? limits.max : undefined}
-                  step={"decimal" in limits ? "any" : 1}
+                  step={1}
                   value={inputs[name]}
                   onChange={(event) =>
                     updateInput(name, event.currentTarget.value)
@@ -255,8 +252,8 @@ export function CritCalculator() {
         {(!result || !Number.isFinite(result.average)) && (
           <p role="status" className={mutedClass}>
             {result
-              ? "Enter a smaller normal swing time."
-              : `Enter whole upgrade levels of 0 or more and a positive normal swing time. Maximum levels are ${MAX_MULTI_CRIT_LEVEL} for Multi Crit, ${MAX_ECHO_CHANCE_LEVEL} for Echo Strike Chance, and ${MAX_ECHO_CAP_LEVEL} for Echo Strike Cap.`}
+              ? "Enter smaller upgrade levels."
+              : `Enter whole upgrade levels of 0 or more. Maximum levels are ${MAX_MULTI_CRIT_LEVEL} for Multi Crit, ${MAX_ECHO_CHANCE_LEVEL} for Echo Strike Chance, and ${MAX_ECHO_CAP_LEVEL} for Echo Strike Cap.`}
           </p>
         )}
       </div>
