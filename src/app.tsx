@@ -1,22 +1,62 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
+import { Navigate, Route, Routes, useParams } from "react-router";
+import { CritCalculator } from "./components/crit-calculator";
 import { PageContainer } from "./components/page-container";
 import { SiteFooter } from "./components/site-footer";
 import { SiteHeader } from "./components/site-header";
 import { modules, TrackerSection } from "./components/tracker-section";
 
 export function App() {
-  const slug = new URLSearchParams(window.location.search).get("module");
-  const module = modules.find((entry) => entry.slug === slug);
+  return (
+    <Routes>
+      <Route
+        index
+        element={
+          <Page>
+            <TrackerSection />
+          </Page>
+        }
+      />
+      <Route path="trackers/:slug" element={<TrackerPage />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
 
-  useEffect(() => {
-    if (module) document.title = `${module.title} | Droid Tycoon`;
-  }, [module]);
+function TrackerPage() {
+  const { slug } = useParams();
+  const module = modules.find((entry) => entry.slug === slug);
+  if (!module) return <Navigate to="/" replace />;
 
   return (
-    <div className={module ? "flex min-h-screen flex-col" : undefined}>
-      <SiteHeader homeHref={module ? "?" : undefined} />
-      <PageContainer as="main" aria-label={module?.title} className={module ? "flex-1" : undefined}>
-        {!module && <TrackerSection />}
+    <Page trackerTitle={module.title}>
+      {slug === "crit-calculator" && <CritCalculator />}
+    </Page>
+  );
+}
+
+function Page({
+  children,
+  trackerTitle,
+}: {
+  children?: ReactNode;
+  trackerTitle?: string;
+}) {
+  useEffect(() => {
+    document.title = trackerTitle
+      ? `${trackerTitle} | Droid Tycoon`
+      : "Droid Tycoon | Tracker Hub";
+  }, [trackerTitle]);
+
+  return (
+    <div className={trackerTitle ? "flex min-h-screen flex-col" : undefined}>
+      <SiteHeader />
+      <PageContainer
+        as="main"
+        aria-label={trackerTitle}
+        className={trackerTitle ? "flex-1" : undefined}
+      >
+        {children}
       </PageContainer>
       <SiteFooter />
     </div>

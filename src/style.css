@@ -1,5 +1,43 @@
 @import "tailwindcss";
 
+:root {
+  --background: #111327;
+  --foreground: #f0edff;
+  --card: #191b32;
+  --card-foreground: var(--foreground);
+  --primary: #a78bfa;
+  --primary-foreground: var(--background);
+  --secondary: #272941;
+  --secondary-foreground: #b4b5cb;
+  --muted: var(--secondary);
+  --muted-foreground: var(--secondary-foreground);
+  --accent: #28253e;
+  --accent-foreground: #d4bcff;
+  --destructive: #fb7185;
+  --border: #333550;
+  --input: #474969;
+  --ring: var(--primary);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
 @layer base {
   :root {
     color-scheme: dark;

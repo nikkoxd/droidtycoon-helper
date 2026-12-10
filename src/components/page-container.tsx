@@ -11,6 +11,9 @@ export function PageContainer({
   ...props
 }: PageContainerProps) {
   return (
-    <Element className={cn("mx-auto w-[90%] max-w-6xl", className)} {...props} />
+    <Element
+      className={cn("mx-auto w-[90%] max-w-6xl", className)}
+      {...props}
+    />
   );
 }
