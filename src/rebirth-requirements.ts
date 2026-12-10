@@ -1,15 +1,18 @@
 export const rebirthRequirementsSource =
   "https://droidex.dubtrackr.win/droid-tycoon-tools/rebirth-cycles/";
 
-type DroidVariant =
-  | "droid-default"
-  | "gold"
-  | "diamond"
-  | "rainbow"
-  | "beskar"
-  | "galactic"
-  | "stellar"
-  | "kyber";
+export const droidVariants = [
+  "droid-default",
+  "gold",
+  "diamond",
+  "rainbow",
+  "beskar",
+  "galactic",
+  "stellar",
+  "kyber",
+] as const;
+
+export type DroidVariant = (typeof droidVariants)[number];
 
 type RequiredDroid = readonly [name: string, variant: DroidVariant];
 
