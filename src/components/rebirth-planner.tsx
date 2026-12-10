@@ -155,14 +155,14 @@ function ObtainedDroids({
                       value={variant}
                       onValueChange={(value) => onVariantChange(name, value)}
                     >
+                      <DropdownMenuRadioItem value={notOwnedValue}>
+                        Not owned
+                      </DropdownMenuRadioItem>
                       {droidVariants.map((option) => (
                         <DropdownMenuRadioItem key={option} value={option}>
                           <Badge variant={option}>{variantLabel(option)}</Badge>
                         </DropdownMenuRadioItem>
                       ))}
-                      <DropdownMenuRadioItem value={notOwnedValue}>
-                        Not owned
-                      </DropdownMenuRadioItem>
                     </DropdownMenuRadioGroup>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -306,7 +306,8 @@ export function RebirthPlanner() {
             </select>
             <Button
               type="button"
-              className="cursor-pointer rounded-s-none bg-green-700 text-white hover:bg-green-800"
+              className="cursor-pointer rounded-s-none"
+              variant="outline"
               onClick={advanceRebirth}
               disabled={currentRebirth === path.length}
             >
@@ -316,7 +317,7 @@ export function RebirthPlanner() {
         </div>
         <Button
           type="button"
-          className="ms-auto cursor-pointer bg-blue-700 text-white hover:bg-blue-800"
+          className="ms-auto cursor-pointer"
           onClick={superRebirth}
           title="Reset rebirth level and obtained droids, then move to the next path"
         >
