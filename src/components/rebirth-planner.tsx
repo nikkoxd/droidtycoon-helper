@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   droidVariants,
@@ -8,6 +9,13 @@ import {
 import { Badge } from "./ui/badge";
 import { Card } from "./ui/card";
 import { Checkbox } from "./ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Label } from "./ui/label";
 import {
   Table,
@@ -21,6 +29,8 @@ import {
 
 const legacyStorageKey = "droidtycoon-helper:rebirth-planner";
 const storageKey = "droidtycoon-helper:rebirth-planner:owned-droids";
+const pathStorageKey = "droidtycoon-helper:rebirth-planner:path";
+const notOwnedValue = "not-owned";
 type OwnedDroids = Map<string, DroidVariant>;
 
 function variantRank(variant: DroidVariant | undefined) {
@@ -29,6 +39,12 @@ function variantRank(variant: DroidVariant | undefined) {
 
 function isDroidVariant(value: unknown): value is DroidVariant {
   return droidVariants.some((variant) => variant === value);
+}
+
+function variantLabel(variant: DroidVariant) {
+  return variant === "droid-default"
+    ? "Default"
+    : variant[0].toUpperCase() + variant.slice(1);
 }
 
 function parseOwnedDroids(json: string): OwnedDroids {
@@ -71,8 +87,74 @@ function saveOwnedDroids(droids: OwnedDroids) {
   window.localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(droids)));
 }
 
+function loadPathIndex() {
+  try {
+    const savedPath = window.localStorage.getItem(pathStorageKey);
+    return Math.max(0, rebirthPaths.findIndex((_, index) => String(index) === savedPath));
+  } catch {
+    return 0;
+  }
+}
+
+function ObtainedDroids({
+  droids,
+  onVariantChange,
+}: {
+  droids: OwnedDroids;
+  onVariantChange: (name: string, variant: string) => void;
+}) {
+  const entries = [...droids].sort(([first], [second]) => first.localeCompare(second));
+
+  return (
+    <aside aria-labelledby="rebirth-obtained-droids" className="lg:sticky lg:top-4 lg:order-last">
+      <Card className="gap-3 border-border px-4 py-4">
+        <h2 id="rebirth-obtained-droids" className="font-semibold">
+          Obtained droids
+        </h2>
+        {entries.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Check a droid in the table to add it here.
+          </p>
+        ) : (
+          <ul
+            role="list"
+            className="max-h-72 space-y-1 overflow-y-auto lg:max-h-[min(18rem,calc(100dvh-6rem))]"
+          >
+            {entries.map(([name, variant]) => (
+              <li key={name}>
+                <DropdownMenu>
+                  <DropdownMenuTrigger className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-[state=open]:bg-accent">
+                    <span className="mr-auto min-w-0 wrap-break-word font-medium">{name}</span>
+                    <Badge variant={variant}>{variantLabel(variant)}</Badge>
+                    <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuRadioGroup
+                      value={variant}
+                      onValueChange={(value) => onVariantChange(name, value)}
+                    >
+                      {droidVariants.map((option) => (
+                        <DropdownMenuRadioItem key={option} value={option}>
+                          <Badge variant={option}>{variantLabel(option)}</Badge>
+                        </DropdownMenuRadioItem>
+                      ))}
+                      <DropdownMenuRadioItem value={notOwnedValue}>
+                        Not owned
+                      </DropdownMenuRadioItem>
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </aside>
+  );
+}
+
 export function RebirthPlanner() {
-  const [pathIndex, setPathIndex] = useState(0);
+  const [pathIndex, setPathIndex] = useState(loadPathIndex);
   const [ownedDroids, setOwnedDroids] = useState(() => loadOwnedDroids());
   const [saveFailed, setSaveFailed] = useState(false);
 
@@ -103,27 +185,47 @@ export function RebirthPlanner() {
     return () => window.removeEventListener("storage", syncOwnedDroids);
   }, []);
 
-  function updateOwnedDroid(name: string, variant: DroidVariant, checked: boolean) {
+  function updateOwnedDroids(update: (droids: OwnedDroids) => void) {
     const current = new Map(ownedDroids);
     const updated = saveFailed ? current : loadOwnedDroids(current);
-
-    if (variantRank(updated.get(name)) > variantRank(variant)) {
-      setOwnedDroids(updated);
-      return;
-    }
-
-    if (checked) {
-      updated.set(name, variant);
-    } else if (updated.get(name) === variant) {
-      updated.delete(name);
-    }
-
+    update(updated);
     setOwnedDroids(updated);
     try {
       saveOwnedDroids(updated);
       setSaveFailed(false);
     } catch {
       setSaveFailed(true);
+    }
+  }
+
+  function updateOwnedDroid(name: string, variant: DroidVariant, checked: boolean) {
+    updateOwnedDroids((droids) => {
+      const savedVariant = droids.get(name);
+      if (checked && variantRank(variant) > variantRank(savedVariant)) {
+        droids.set(name, variant);
+      } else if (!checked && savedVariant === variant) {
+        droids.delete(name);
+      }
+    });
+  }
+
+  function changeVariant(name: string, variant: string) {
+    if (variant !== notOwnedValue && !isDroidVariant(variant)) return;
+    updateOwnedDroids((droids) => {
+      if (variant === notOwnedValue) {
+        droids.delete(name);
+      } else if (droids.has(name)) {
+        droids.set(name, variant);
+      }
+    });
+  }
+
+  function changePath(index: number) {
+    setPathIndex(index);
+    try {
+      window.localStorage.setItem(pathStorageKey, String(index));
+    } catch {
+      // The selected path stays usable when browser storage is unavailable.
     }
   }
 
@@ -140,8 +242,8 @@ export function RebirthPlanner() {
         <select
           id="rebirth-path"
           value={pathIndex}
-          onChange={(event) => setPathIndex(Number(event.target.value))}
-          className="rounded-md border border-input bg-card px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+          onChange={(event) => changePath(Number(event.target.value))}
+          className="max-w-full rounded-md border border-input bg-card px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
         >
           {rebirthPaths.map((_, index) => (
             <option key={index} value={index}>
@@ -156,82 +258,85 @@ export function RebirthPlanner() {
         </p>
       )}
 
-      <Card className="mt-5 overflow-hidden border-border py-0">
-        <Table className="[&_tr]:border-border">
-          <TableCaption className="sr-only">
-            Droid requirements for Path {pathIndex + 1}
-          </TableCaption>
-          <TableHeader className="bg-muted/30">
-            <TableRow>
-              <TableHead scope="col" className="w-1 pl-4">
-                Rebirth level
-              </TableHead>
-              <TableHead scope="col" className="px-4">
-                Required droids
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rebirthPaths[pathIndex].map((droids, index) => {
-              const requirements = droids.map(([name, variant]) => {
-                const ownedRank = variantRank(ownedDroids.get(name));
-                const requiredRank = variantRank(variant);
-                return {
-                  name,
-                  variant,
-                  checked: ownedRank >= requiredRank,
-                  covered: ownedRank > requiredRank,
-                };
-              });
-              const missing = requirements.filter(({ checked }) => !checked).length;
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <ObtainedDroids droids={ownedDroids} onVariantChange={changeVariant} />
+        <Card className="min-w-0 overflow-hidden border-border py-0">
+          <Table className="[&_tr]:border-border">
+            <TableCaption className="sr-only">
+              Droid requirements for Path {pathIndex + 1}
+            </TableCaption>
+            <TableHeader className="bg-muted/30">
+              <TableRow>
+                <TableHead scope="col" className="w-1 pl-4">
+                  Rebirth level
+                </TableHead>
+                <TableHead scope="col" className="px-4">
+                  Required droids
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rebirthPaths[pathIndex].map((droids, index) => {
+                const requirements = droids.map(([name, variant]) => {
+                  const ownedRank = variantRank(ownedDroids.get(name));
+                  const requiredRank = variantRank(variant);
+                  return {
+                    name,
+                    variant,
+                    checked: ownedRank >= requiredRank,
+                    covered: ownedRank > requiredRank,
+                  };
+                });
+                const missing = requirements.filter(({ checked }) => !checked).length;
 
-              return (
-                <TableRow key={index}>
-                  <TableHead scope="row" className="py-3 pl-4 tabular-nums">
-                    {index + 1}
-                    <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                      {missing === 0 ? "Droids ready" : `${missing} missing`}
-                    </span>
-                  </TableHead>
-                  <TableCell className="px-4 py-3 whitespace-normal">
-                    <ul className="grid grid-cols-3 gap-x-4 gap-y-2 mobile:grid-cols-1">
-                      {requirements.map(({ name, variant, checked, covered }, droidIndex) => {
-                        const id = `rebirth-droid-${index + 1}-${droidIndex + 1}`;
+                return (
+                  <TableRow key={index}>
+                    <TableHead scope="row" className="py-3 pl-4 tabular-nums">
+                      {index + 1}
+                      <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                        {missing === 0 ? "Droids ready" : `${missing} missing`}
+                      </span>
+                    </TableHead>
+                    <TableCell className="px-4 py-3 whitespace-normal">
+                      <ul className="grid grid-cols-3 gap-x-4 gap-y-2 mobile:grid-cols-1">
+                        {requirements.map(({ name, variant, checked, covered }, droidIndex) => {
+                          const id = `rebirth-droid-${index + 1}-${droidIndex + 1}`;
 
-                        return (
-                          <li key={name} className="flex items-start gap-2">
-                            <Checkbox
-                              id={id}
-                              className="mt-1 cursor-pointer disabled:opacity-100"
-                              checked={checked}
-                              disabled={covered}
-                              onCheckedChange={(value) => updateOwnedDroid(name, variant, value === true)}
-                            />
-                            <Label
-                              htmlFor={id}
-                              className="min-h-6 cursor-pointer flex-wrap gap-x-2 gap-y-1 leading-5"
-                            >
-                              {name}
-                              <Badge variant={variant} className="capitalize">
-                                {variant === "droid-default" ? "Default" : variant}
-                              </Badge>
-                              {covered && (
-                                <span className="text-xs text-muted-foreground">
-                                  Covered by higher variant
-                                </span>
-                              )}
-                            </Label>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </Card>
+                          return (
+                            <li key={name} className="flex items-start gap-2">
+                              <Checkbox
+                                id={id}
+                                className="mt-1 cursor-pointer disabled:opacity-100"
+                                checked={checked}
+                                disabled={covered}
+                                onCheckedChange={(value) => updateOwnedDroid(name, variant, value === true)}
+                              />
+                              <Label
+                                htmlFor={id}
+                                className="min-h-6 cursor-pointer flex-wrap gap-x-2 gap-y-1 leading-5"
+                              >
+                                {name}
+                                <Badge variant={variant}>
+                                  {variantLabel(variant)}
+                                </Badge>
+                                {covered && (
+                                  <span className="text-xs text-muted-foreground">
+                                    Covered by higher variant
+                                  </span>
+                                )}
+                              </Label>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </Card>
+      </div>
 
       <p className="mt-4 text-sm text-muted-foreground">
         Requirements for v1.42.0 from the{" "}
