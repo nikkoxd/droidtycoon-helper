@@ -20,7 +20,7 @@ Run these commands from the project root with Node.js 22.22 or newer and the pnp
 - `pnpm build` type-checks the project and creates the production site in `dist/`, including bundled assets in `dist/assets/`.
 - `pnpm preview` serves the latest production build locally. Rebuild after editing source files to refresh the preview.
 
-Configure the production host to serve `index.html` for client-side routes such as `/trackers/droid-planner`, including direct visits and reloads. For subpath hosting, set Vite's `base` to an absolute path such as `/helper/`. The router uses the same base path as the built assets.
+Configure the production host to serve `index.html` for client-side routes such as `/trackers/rebirth-planner`, including direct visits and reloads. For subpath hosting, set Vite's `base` to an absolute path such as `/helper/`. The router uses the same base path as the built assets.
 
 ## Coding Style
 

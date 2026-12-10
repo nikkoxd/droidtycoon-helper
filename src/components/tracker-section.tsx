@@ -4,11 +4,11 @@ import { TrackerCard, type TrackerCardProps } from "./tracker-card";
 export const modules: TrackerCardProps[] = [
   {
     icon: ClipboardList,
-    title: "Droid planner",
-    description: "Plan your droid builds.",
+    title: "Rebirth planner",
+    description: "Find the droids required for every rebirth level.",
     color: "mint",
-    status: "Planned",
-    slug: "droid-planner",
+    status: "Available",
+    slug: "rebirth-planner",
   },
   {
     icon: Calculator,

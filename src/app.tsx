@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router";
 import { CritCalculator } from "./components/crit-calculator";
 import { PageContainer } from "./components/page-container";
+import { RebirthPlanner } from "./components/rebirth-planner";
 import { SiteFooter } from "./components/site-footer";
 import { SiteHeader } from "./components/site-header";
 import { modules, TrackerSection } from "./components/tracker-section";
@@ -18,6 +19,10 @@ export function App() {
           </Page>
         }
       />
+      <Route
+        path="trackers/droid-planner"
+        element={<Navigate to="/trackers/rebirth-planner" replace />}
+      />
       <Route path="trackers/:slug" element={<TrackerPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
@@ -31,6 +36,7 @@ function TrackerPage() {
 
   return (
     <Page trackerTitle={module.title}>
+      {slug === "rebirth-planner" && <RebirthPlanner />}
       {slug === "crit-calculator" && <CritCalculator />}
       {slug === "upgrade-costs" && <UpgradeCosts />}
     </Page>
