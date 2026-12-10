@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+}
+
+@theme {
+  --font-sans: Inter, Arial, sans-serif;
+}
+
+@custom-variant mobile (@media (max-width: 720px));
