@@ -36,6 +36,8 @@ const currentRebirthStorageKey = "droidtycoon-helper:rebirth-planner:current-reb
 const progressStorageKey = "droidtycoon-helper:rebirth-planner:progress";
 const defaultPlannedRebirth = 50;
 const notOwnedValue = "not-owned";
+const requiredDroidNames = [...new Set(rebirthPaths.flat(2).map(([name]) => name))]
+  .sort((first, second) => first.localeCompare(second));
 const selectClassName =
   "max-w-full rounded-md border border-input bg-card px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 type OwnedDroids = Map<string, DroidVariant>;
@@ -129,6 +131,45 @@ function saveProgress(progress: PlannerProgress) {
   }));
 }
 
+function DroidVariantMenu({
+  label,
+  variant,
+  onValueChange,
+  allowRemoval = false,
+}: {
+  label: string;
+  variant: DroidVariant;
+  onValueChange: (value: string) => void;
+  allowRemoval?: boolean;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        type="button"
+        className="flex min-h-10 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-[state=open]:bg-accent"
+      >
+        <span className="mr-auto min-w-0 wrap-break-word font-medium">{label}</span>
+        <Badge variant={variant}>{variantLabel(variant)}</Badge>
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={variant} onValueChange={onValueChange}>
+          {allowRemoval && (
+            <DropdownMenuRadioItem value={notOwnedValue}>
+              Not owned
+            </DropdownMenuRadioItem>
+          )}
+          {droidVariants.map((option) => (
+            <DropdownMenuRadioItem key={option} value={option}>
+              <Badge variant={option}>{variantLabel(option)}</Badge>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function ObtainedDroids({
   droids,
   onVariantChange,
@@ -139,50 +180,100 @@ function ObtainedDroids({
   const entries = [...droids].sort(([first], [second]) => first.localeCompare(second));
 
   return (
-    <aside aria-labelledby="rebirth-obtained-droids" className="lg:sticky lg:top-4 lg:order-last">
-      <Card className="gap-3 border-border px-4 py-4">
-        <h2 id="rebirth-obtained-droids" className="font-semibold">
-          Obtained droids
-        </h2>
-        {entries.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Check a droid in the table to add it here.
-          </p>
-        ) : (
-          <ul
-            role="list"
-            className="max-h-72 space-y-1 overflow-y-auto lg:max-h-[min(18rem,calc(100dvh-6rem))]"
-          >
-            {entries.map(([name, variant]) => (
-              <li key={name}>
-                <DropdownMenu>
-                  <DropdownMenuTrigger className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-[state=open]:bg-accent">
-                    <span className="mr-auto min-w-0 wrap-break-word font-medium">{name}</span>
-                    <Badge variant={variant}>{variantLabel(variant)}</Badge>
-                    <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuRadioGroup
-                      value={variant}
-                      onValueChange={(value) => onVariantChange(name, value)}
-                    >
-                      <DropdownMenuRadioItem value={notOwnedValue}>
-                        Not owned
-                      </DropdownMenuRadioItem>
-                      {droidVariants.map((option) => (
-                        <DropdownMenuRadioItem key={option} value={option}>
-                          <Badge variant={option}>{variantLabel(option)}</Badge>
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </li>
+    <Card
+      role="region"
+      aria-labelledby="rebirth-obtained-droids"
+      className="gap-3 border-border px-4 py-4"
+    >
+      <h2 id="rebirth-obtained-droids" className="font-semibold">
+        Obtained droids
+      </h2>
+      {entries.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Add a droid below or check one in the table.
+        </p>
+      ) : (
+        <ul
+          role="list"
+          className="max-h-72 space-y-1 overflow-y-auto lg:max-h-[min(18rem,calc(100dvh-6rem))]"
+        >
+          {entries.map(([name, variant]) => (
+            <li key={name}>
+              <DroidVariantMenu
+                label={name}
+                variant={variant}
+                onValueChange={(value) => onVariantChange(name, value)}
+                allowRemoval
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function AddDroidCard({
+  droids,
+  onAddDroid,
+}: {
+  droids: OwnedDroids;
+  onAddDroid: (name: string, variant: DroidVariant) => void;
+}) {
+  const [newDroidName, setNewDroidName] = useState("");
+  const [newDroidVariant, setNewDroidVariant] = useState<DroidVariant>("droid-default");
+  const nameToAdd = newDroidName.trim().toUpperCase();
+  const alreadyOwned = droids.has(nameToAdd);
+
+  return (
+    <Card className="gap-3 border-border px-4 py-4">
+      <h2 id="rebirth-add-droid-title" className="font-semibold">
+        Add droid
+      </h2>
+      <form
+        aria-labelledby="rebirth-add-droid-title"
+        className="space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!nameToAdd || alreadyOwned) return;
+          onAddDroid(nameToAdd, newDroidVariant);
+          setNewDroidName("");
+          setNewDroidVariant("droid-default");
+        }}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="rebirth-add-droid">Droid name</Label>
+          <Input
+            id="rebirth-add-droid"
+            list="rebirth-droid-names"
+            value={newDroidName}
+            onChange={(event) => setNewDroidName(event.target.value)}
+          />
+          <datalist id="rebirth-droid-names">
+            {requiredDroidNames.filter((name) => !droids.has(name)).map((name) => (
+              <option key={name} value={name} />
             ))}
-          </ul>
+          </datalist>
+        </div>
+        <div className="flex items-center gap-2">
+          <DroidVariantMenu
+            label="Variant"
+            variant={newDroidVariant}
+            onValueChange={(value) => {
+              if (isDroidVariant(value)) setNewDroidVariant(value);
+            }}
+          />
+          <Button type="submit" className="cursor-pointer" disabled={!nameToAdd || alreadyOwned}>
+            Add
+          </Button>
+        </div>
+        {alreadyOwned && (
+          <p role="status" className="text-sm text-muted-foreground">
+            This droid is already obtained.
+          </p>
         )}
-      </Card>
-    </aside>
+      </form>
+    </Card>
   );
 }
 
@@ -371,7 +462,13 @@ export function RebirthPlanner() {
       )}
 
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
-        <ObtainedDroids droids={ownedDroids} onVariantChange={changeVariant} />
+        <aside className="grid gap-3 lg:sticky lg:top-4 lg:order-last">
+          <ObtainedDroids droids={ownedDroids} onVariantChange={changeVariant} />
+          <AddDroidCard
+            droids={ownedDroids}
+            onAddDroid={(name, variant) => updateOwnedDroid(name, variant, true)}
+          />
+        </aside>
         <Card className="min-w-0 overflow-hidden border-border py-0">
           <Table className="[&_tr]:border-border">
             <TableCaption className="sr-only">
