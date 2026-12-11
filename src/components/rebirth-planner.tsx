@@ -17,6 +17,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
+import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import {
   Table,
@@ -188,12 +189,15 @@ function ObtainedDroids({
 export function RebirthPlanner() {
   const [progress, setProgress] = useState(() => loadProgress());
   const [saveFailed, setSaveFailed] = useState(false);
+  const [droidSearch, setDroidSearch] = useState("");
   const { pathIndex, currentRebirth, plannedRebirth, ownedDroids } = progress;
   const path = rebirthPaths[pathIndex];
   const lastVisibleLevel = Math.min(plannedRebirth, path.length);
+  const query = droidSearch.trim().toLowerCase();
   const visibleRebirths = path
     .slice(currentRebirth, lastVisibleLevel)
-    .map((droids, index) => ({ droids, level: currentRebirth + index + 1 }));
+    .map((droids, index) => ({ droids, level: currentRebirth + index + 1 }))
+    .filter(({ droids }) => !query || droids.some(([name]) => name.toLowerCase().includes(query)));
 
   useEffect(() => {
     function syncProgress(event: StorageEvent) {
@@ -378,8 +382,20 @@ export function RebirthPlanner() {
                 <TableHead scope="col" className="w-1 pl-4">
                   Rebirth level
                 </TableHead>
-                <TableHead scope="col" className="px-4">
-                  Required droids
+                <TableHead scope="col" aria-labelledby="rebirth-required-droids" className="px-4 max-[420px]:py-2">
+                  <div className="flex items-center justify-between gap-2 max-[420px]:flex-col max-[420px]:items-stretch">
+                    <span id="rebirth-required-droids" className="whitespace-normal">
+                      Required droids
+                    </span>
+                    <Input
+                      type="search"
+                      aria-label="Search by droid"
+                      placeholder="Search droids"
+                      className="h-7 w-36 max-w-full px-2 max-[420px]:w-32 max-[420px]:self-end"
+                      value={droidSearch}
+                      onChange={(event) => setDroidSearch(event.target.value)}
+                    />
+                  </div>
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -390,7 +406,9 @@ export function RebirthPlanner() {
                     <span role="status">
                       {currentRebirth === path.length
                         ? "No upcoming rebirths on this path."
-                        : "No upcoming rebirths through the planned level."}
+                        : currentRebirth >= lastVisibleLevel
+                          ? "No upcoming rebirths through the planned level."
+                          : "No upcoming rebirths match your droid search."}
                     </span>
                   </TableCell>
                 </TableRow>
