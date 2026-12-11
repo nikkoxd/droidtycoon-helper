@@ -4,6 +4,8 @@ import { getDroidPrice } from "../droid-prices";
 import { getUpgradeChipCost } from "../upgrade-costs";
 import {
   droidVariants,
+  kyberRequirementsSource,
+  ownedDroidVariants,
   rebirthPaths,
   rebirthRequirementsSource,
   type DroidVariant,
@@ -52,17 +54,32 @@ type PlannerProgress = {
 };
 
 function variantRank(variant: DroidVariant | undefined) {
-  return variant === undefined ? -1 : droidVariants.indexOf(variant);
+  return variant === undefined ? -1 : ownedDroidVariants.indexOf(variant);
 }
 
 function isDroidVariant(value: unknown): value is DroidVariant {
-  return droidVariants.some((variant) => variant === value);
+  return ownedDroidVariants.some((variant) => variant === value);
+}
+
+function parseOwnedVariant(value: unknown): DroidVariant | undefined {
+  if (value === "kyber") return "kyber-inactive";
+  if (isDroidVariant(value)) return value;
+}
+
+function baseVariant(variant: DroidVariant) {
+  return droidVariants.find((base) => base === variant) ?? "kyber";
 }
 
 function variantLabel(variant: DroidVariant) {
-  return variant === "droid-default"
-    ? "Default"
-    : variant[0].toUpperCase() + variant.slice(1);
+  if (variant === "droid-default") return "Default";
+  const [tier, color] = variant.split("-");
+  return color
+    ? color[0].toUpperCase() + color.slice(1) + " Kyber"
+    : tier[0].toUpperCase() + tier.slice(1);
+}
+
+function requiredVariantLabel(variant: DroidVariant) {
+  return variant === "kyber-inactive" ? "Kyber" : variantLabel(variant);
 }
 
 function parseOwnedDroids(saved: unknown): OwnedDroids {
@@ -71,18 +88,20 @@ function parseOwnedDroids(saved: unknown): OwnedDroids {
   if (Array.isArray(saved)) {
     for (const key of saved) {
       if (typeof key !== "string") continue;
-      const [variant, name] = key.split(":");
+      const [savedVariant, name] = key.split(":");
+      const variant = parseOwnedVariant(savedVariant);
       if (
         name &&
-        isDroidVariant(variant) &&
+        variant &&
         variantRank(variant) > variantRank(droids.get(name))
       ) {
         droids.set(name, variant);
       }
     }
   } else if (saved && typeof saved === "object") {
-    for (const [name, variant] of Object.entries(saved)) {
-      if (isDroidVariant(variant)) droids.set(name, variant);
+    for (const [name, savedVariant] of Object.entries(saved)) {
+      const variant = parseOwnedVariant(savedVariant);
+      if (variant) droids.set(name, variant);
     }
   }
 
@@ -147,9 +166,12 @@ function RequiredDroidCard({
 }) {
   const needsUpgrade = ownedVariant !== undefined && variantRank(ownedVariant) < variantRank(requiredVariant);
   const status = ownedVariant === undefined ? "Unobtained" : needsUpgrade ? "Needs upgrade" : "Obtained";
-  const price = getDroidPrice(name, requiredVariant);
-  const upgradeCost = needsUpgrade && price
-    ? getUpgradeChipCost(price.rarity, ownedVariant, requiredVariant)
+  const requiredBase = baseVariant(requiredVariant);
+  const ownedBase = ownedVariant && baseVariant(ownedVariant);
+  const price = getDroidPrice(name, requiredBase);
+  const priceLabel = price?.acquisition === "fusion" ? "Listed value" : "Price";
+  const upgradeCost = needsUpgrade && price && ownedBase && ownedBase !== requiredBase
+    ? getUpgradeChipCost(price.rarity, ownedBase, requiredBase)
     : undefined;
 
   return (
@@ -166,10 +188,12 @@ function RequiredDroidCard({
       <dl className="space-y-1.5 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <dt className="text-muted-foreground">Required variant</dt>
-          <dd><Badge variant={requiredVariant}>{variantLabel(requiredVariant)}</Badge></dd>
+          <dd><Badge variant={requiredVariant}>{requiredVariantLabel(requiredVariant)}</Badge></dd>
         </div>
         <div className="flex flex-wrap justify-between gap-x-2 gap-y-1">
-          <dt className="text-muted-foreground">{price?.acquisition === "fusion" ? "Listed value" : "Price"}</dt>
+          <dt className="text-muted-foreground">
+            {requiredBase === "kyber" ? `Base Kyber ${priceLabel.toLowerCase()}` : priceLabel}
+          </dt>
           <dd className="tabular-nums">{price ? `${price.credits} credits` : "Unavailable"}</dd>
         </div>
         <div className="flex flex-wrap justify-between gap-x-2 gap-y-1">
@@ -182,7 +206,7 @@ function RequiredDroidCard({
       <fieldset className="mt-auto min-w-0">
         <legend className="mb-1.5 text-xs font-medium text-muted-foreground">Owned variant</legend>
         <ul aria-label={`${name} variants`} className="flex flex-wrap gap-1">
-          {([notOwnedValue, ...droidVariants] as const).map((variant) => {
+          {([notOwnedValue, ...ownedDroidVariants] as const).map((variant) => {
             const isOwned = variant === (ownedVariant ?? notOwnedValue);
             const isRequired = variant === requiredVariant;
 
@@ -240,7 +264,7 @@ function DroidVariantMenu({
               Not owned
             </DropdownMenuRadioItem>
           )}
-          {droidVariants.map((option) => (
+          {ownedDroidVariants.map((option) => (
             <DropdownMenuRadioItem key={option} value={option}>
               <Badge variant={option}>{variantLabel(option)}</Badge>
             </DropdownMenuRadioItem>
@@ -653,7 +677,7 @@ export function RebirthPlanner() {
                               >
                                 {name}
                                 <Badge variant={variant}>
-                                  {variantLabel(variant)}
+                                  {requiredVariantLabel(variant)}
                                 </Badge>
                                 {covered && (
                                   <span className="text-xs text-muted-foreground">
@@ -681,6 +705,13 @@ export function RebirthPlanner() {
           href={rebirthRequirementsSource}
         >
           Droidex Rebirth Cycles guide
+        </a>
+        . Minimum Kyber colors from the{" "}
+        <a
+          className="underline underline-offset-4 hover:text-foreground"
+          href={kyberRequirementsSource}
+        >
+          Next Rebirth requirements
         </a>
         .
       </p>

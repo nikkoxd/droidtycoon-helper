@@ -1,4 +1,4 @@
-import { droidVariants, type DroidVariant } from "./rebirth-requirements";
+import { droidVariants, type BaseDroidVariant } from "./rebirth-requirements";
 
 export const upgradeCosts = [
   { rarity: "common", chips: [10, 25, 40, 80, 120, 180, 240], rerollCrystals: 1 },
@@ -22,7 +22,7 @@ export const upgradeCosts = [
 
 export type DroidRarity = (typeof upgradeCosts)[number]["rarity"];
 
-export function getUpgradeChipCost(rarity: DroidRarity, from: DroidVariant, to: DroidVariant) {
+export function getUpgradeChipCost(rarity: DroidRarity, from: BaseDroidVariant, to: BaseDroidVariant) {
   const chips = upgradeCosts.find((cost) => cost.rarity === rarity)?.chips;
   return chips
     ?.slice(droidVariants.indexOf(from), droidVariants.indexOf(to))
