@@ -172,12 +172,12 @@ function RequiredDroidCard({
           <dt className="text-muted-foreground">{price?.acquisition === "fusion" ? "Listed value" : "Price"}</dt>
           <dd className="tabular-nums">{price ? `${price.credits} credits` : "Unavailable"}</dd>
         </div>
-        {upgradeCost !== undefined && (
-          <div className="flex flex-wrap justify-between gap-x-2 gap-y-1">
-            <dt className="text-muted-foreground">Upgrade cost</dt>
-            <dd className="tabular-nums">{numberFormat.format(upgradeCost)} Upgrade Chips</dd>
-          </div>
-        )}
+        <div className="flex flex-wrap justify-between gap-x-2 gap-y-1">
+          <dt className="text-muted-foreground">Upgrade cost</dt>
+          <dd className="tabular-nums">
+            {upgradeCost === undefined ? "-" : `${numberFormat.format(upgradeCost)} Upgrade Chips`}
+          </dd>
+        </div>
       </dl>
       <fieldset className="mt-auto min-w-0">
         <legend className="mb-1.5 text-xs font-medium text-muted-foreground">Owned variant</legend>
