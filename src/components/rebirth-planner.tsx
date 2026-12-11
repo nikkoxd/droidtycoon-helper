@@ -1,5 +1,7 @@
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
+import { getDroidPrice } from "../droid-prices";
+import { getUpgradeChipCost } from "../upgrade-costs";
 import {
   droidVariants,
   rebirthPaths,
@@ -35,6 +37,7 @@ const pathStorageKey = "droidtycoon-helper:rebirth-planner:path";
 const currentRebirthStorageKey = "droidtycoon-helper:rebirth-planner:current-rebirth";
 const progressStorageKey = "droidtycoon-helper:rebirth-planner:progress";
 const defaultPlannedRebirth = 50;
+const numberFormat = new Intl.NumberFormat("en-US");
 const notOwnedValue = "not-owned";
 const requiredDroidNames = [...new Set(rebirthPaths.flat(2).map(([name]) => name))]
   .sort((first, second) => first.localeCompare(second));
@@ -129,6 +132,84 @@ function saveProgress(progress: PlannerProgress) {
     ...progress,
     ownedDroids: Object.fromEntries(progress.ownedDroids),
   }));
+}
+
+function RequiredDroidCard({
+  name,
+  requiredVariant,
+  ownedVariant,
+  onVariantChange,
+}: {
+  name: string;
+  requiredVariant: DroidVariant;
+  ownedVariant: DroidVariant | undefined;
+  onVariantChange: (name: string, variant: string) => void;
+}) {
+  const needsUpgrade = ownedVariant !== undefined && variantRank(ownedVariant) < variantRank(requiredVariant);
+  const status = ownedVariant === undefined ? "Unobtained" : needsUpgrade ? "Needs upgrade" : "Obtained";
+  const price = getDroidPrice(name, requiredVariant);
+  const upgradeCost = needsUpgrade && price
+    ? getUpgradeChipCost(price.rarity, ownedVariant, requiredVariant)
+    : undefined;
+
+  return (
+    <Card className={`h-full gap-3 border-border p-4 ${status === "Obtained" ? "opacity-65" : ""}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h3 className="min-w-0 wrap-break-word font-semibold">{name}</h3>
+        <Badge
+          variant={ownedVariant === undefined ? "outline" : needsUpgrade ? "gold" : "common"}
+          aria-live="polite"
+        >
+          {status}
+        </Badge>
+      </div>
+      <dl className="space-y-1.5 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <dt className="text-muted-foreground">Required variant</dt>
+          <dd><Badge variant={requiredVariant}>{variantLabel(requiredVariant)}</Badge></dd>
+        </div>
+        <div className="flex flex-wrap justify-between gap-x-2 gap-y-1">
+          <dt className="text-muted-foreground">{price?.acquisition === "fusion" ? "Listed value" : "Price"}</dt>
+          <dd className="tabular-nums">{price ? `${price.credits} credits` : "Unavailable"}</dd>
+        </div>
+        {upgradeCost !== undefined && (
+          <div className="flex flex-wrap justify-between gap-x-2 gap-y-1">
+            <dt className="text-muted-foreground">Upgrade cost</dt>
+            <dd className="tabular-nums">{numberFormat.format(upgradeCost)} Upgrade Chips</dd>
+          </div>
+        )}
+      </dl>
+      <fieldset className="mt-auto min-w-0">
+        <legend className="mb-1.5 text-xs font-medium text-muted-foreground">Owned variant</legend>
+        <ul aria-label={`${name} variants`} className="flex flex-wrap gap-1">
+          {([notOwnedValue, ...droidVariants] as const).map((variant) => {
+            const isOwned = variant === (ownedVariant ?? notOwnedValue);
+            const isRequired = variant === requiredVariant;
+
+            return (
+              <li key={variant}>
+                <Badge
+                  asChild
+                  variant={isOwned && variant !== notOwnedValue ? variant : "outline"}
+                  className={`h-8 cursor-pointer rounded-md px-3 text-sm hover:brightness-125 ${isRequired ? "outline-2 -outline-offset-2 outline-current" : ""}`}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={isOwned}
+                    aria-description={isRequired ? "Required for this rebirth" : undefined}
+                    onClick={() => onVariantChange(name, variant)}
+                  >
+                    {isOwned && <Check aria-hidden="true" />}
+                    {variant === notOwnedValue ? "None" : variantLabel(variant)}
+                  </button>
+                </Badge>
+              </li>
+            );
+          })}
+        </ul>
+      </fieldset>
+    </Card>
+  );
 }
 
 function DroidVariantMenu({
@@ -283,6 +364,7 @@ export function RebirthPlanner() {
   const [droidSearch, setDroidSearch] = useState("");
   const { pathIndex, currentRebirth, plannedRebirth, ownedDroids } = progress;
   const path = rebirthPaths[pathIndex];
+  const currentRequirements = path[currentRebirth];
   const lastVisibleLevel = Math.min(plannedRebirth, path.length);
   const query = droidSearch.trim().toLowerCase();
   const visibleRebirths = path
@@ -340,7 +422,7 @@ export function RebirthPlanner() {
     updateOwnedDroids((droids) => {
       if (variant === notOwnedValue) {
         droids.delete(name);
-      } else if (droids.has(name)) {
+      } else {
         droids.set(name, variant);
       }
     });
@@ -459,6 +541,26 @@ export function RebirthPlanner() {
         <p role="status" className="mt-3 text-sm text-muted-foreground">
           Changes couldn’t be saved in this browser.
         </p>
+      )}
+
+      {currentRequirements && (
+        <section className="mt-5" aria-labelledby="current-rebirth-droids">
+          <h2 id="current-rebirth-droids" className="mb-3 text-lg font-semibold">
+            Droids for Rebirth {currentRebirth + 1}
+          </h2>
+          <ul className="grid gap-3 min-[721px]:grid-cols-3">
+            {currentRequirements.map(([name, variant]) => (
+              <li key={name}>
+                <RequiredDroidCard
+                  name={name}
+                  requiredVariant={variant}
+                  ownedVariant={ownedDroids.get(name)}
+                  onVariantChange={changeVariant}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
