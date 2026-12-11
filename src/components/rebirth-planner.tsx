@@ -33,6 +33,7 @@ const ownedDroidsStorageKey = "droidtycoon-helper:rebirth-planner:owned-droids";
 const pathStorageKey = "droidtycoon-helper:rebirth-planner:path";
 const currentRebirthStorageKey = "droidtycoon-helper:rebirth-planner:current-rebirth";
 const progressStorageKey = "droidtycoon-helper:rebirth-planner:progress";
+const defaultPlannedRebirth = 50;
 const notOwnedValue = "not-owned";
 const selectClassName =
   "max-w-full rounded-md border border-input bg-card px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
@@ -40,6 +41,7 @@ type OwnedDroids = Map<string, DroidVariant>;
 type PlannerProgress = {
   pathIndex: number;
   currentRebirth: number;
+  plannedRebirth: number;
   ownedDroids: OwnedDroids;
 };
 
@@ -92,7 +94,12 @@ function loadPreviousOwnedDroids(storage: Storage) {
 }
 
 function loadProgress(
-  fallback: PlannerProgress = { pathIndex: 0, currentRebirth: 0, ownedDroids: new Map() },
+  fallback: PlannerProgress = {
+    pathIndex: 0,
+    currentRebirth: 0,
+    plannedRebirth: defaultPlannedRebirth,
+    ownedDroids: new Map(),
+  },
 ): PlannerProgress {
   try {
     const storage = window.localStorage;
@@ -100,10 +107,13 @@ function loadProgress(
     const savedPath = saved?.pathIndex ?? storage.getItem(pathStorageKey);
     const pathIndex = Math.max(0, rebirthPaths.findIndex((_, index) => String(index) === String(savedPath)));
     const level = Number(saved?.currentRebirth ?? storage.getItem(currentRebirthStorageKey));
+    const plannedLevel = saved?.plannedRebirth;
     return {
       pathIndex,
       currentRebirth:
         Number.isInteger(level) && level >= 0 && level <= rebirthPaths[pathIndex].length ? level : 0,
+      plannedRebirth:
+        Number.isSafeInteger(plannedLevel) && plannedLevel >= 1 ? plannedLevel : defaultPlannedRebirth,
       ownedDroids: saved ? parseOwnedDroids(saved.ownedDroids) : loadPreviousOwnedDroids(storage),
     };
   } catch {
@@ -178,8 +188,12 @@ function ObtainedDroids({
 export function RebirthPlanner() {
   const [progress, setProgress] = useState(() => loadProgress());
   const [saveFailed, setSaveFailed] = useState(false);
-  const { pathIndex, currentRebirth, ownedDroids } = progress;
+  const { pathIndex, currentRebirth, plannedRebirth, ownedDroids } = progress;
   const path = rebirthPaths[pathIndex];
+  const lastVisibleLevel = Math.min(plannedRebirth, path.length);
+  const visibleRebirths = path
+    .slice(currentRebirth, lastVisibleLevel)
+    .map((droids, index) => ({ droids, level: currentRebirth + index + 1 }));
 
   useEffect(() => {
     function syncProgress(event: StorageEvent) {
@@ -249,6 +263,10 @@ export function RebirthPlanner() {
     updateProgress((current) => ({ ...current, currentRebirth: level }));
   }
 
+  function changePlannedRebirth(level: number) {
+    updateProgress((current) => ({ ...current, plannedRebirth: level }));
+  }
+
   function advanceRebirth() {
     updateProgress((current) => ({
       ...current,
@@ -258,6 +276,7 @@ export function RebirthPlanner() {
 
   function superRebirth() {
     updateProgress((current) => ({
+      ...current,
       pathIndex: (current.pathIndex + 1) % rebirthPaths.length,
       currentRebirth: 0,
       ownedDroids: new Map(),
@@ -288,31 +307,48 @@ export function RebirthPlanner() {
             ))}
           </select>
         </div>
-        <div className="flex items-center gap-3">
-          <Label htmlFor="current-rebirth">Current rebirth</Label>
-          <div className="inline-flex">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <div className="flex items-center gap-3">
+            <Label htmlFor="current-rebirth">Current rebirth</Label>
+            <div className="inline-flex">
+              <select
+                id="current-rebirth"
+                value={currentRebirth}
+                onChange={(event) => changeCurrentRebirth(Number(event.target.value))}
+                className={`${selectClassName} relative h-9 rounded-e-none focus-visible:z-10`}
+              >
+                <option value={0}>0</option>
+                {path.map((_, index) => (
+                  <option key={index + 1} value={index + 1}>
+                    {index + 1}
+                  </option>
+                ))}
+              </select>
+              <Button
+                type="button"
+                className="cursor-pointer rounded-s-none"
+                variant="outline"
+                onClick={advanceRebirth}
+                disabled={currentRebirth === path.length}
+              >
+                +
+              </Button>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Label htmlFor="planned-rebirth">Planned rebirth</Label>
             <select
-              id="current-rebirth"
-              value={currentRebirth}
-              onChange={(event) => changeCurrentRebirth(Number(event.target.value))}
-              className={`${selectClassName} relative h-9 rounded-e-none focus-visible:z-10`}
+              id="planned-rebirth"
+              value={lastVisibleLevel}
+              onChange={(event) => changePlannedRebirth(Number(event.target.value))}
+              className={`${selectClassName} h-9`}
             >
-              <option value={0}>0</option>
               {path.map((_, index) => (
                 <option key={index + 1} value={index + 1}>
                   {index + 1}
                 </option>
               ))}
             </select>
-            <Button
-              type="button"
-              className="cursor-pointer rounded-s-none"
-              variant="outline"
-              onClick={advanceRebirth}
-              disabled={currentRebirth === path.length}
-            >
-              +
-            </Button>
           </div>
         </div>
         <Button
@@ -348,15 +384,18 @@ export function RebirthPlanner() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {currentRebirth === path.length && (
+              {visibleRebirths.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={2} className="px-4 py-3 text-muted-foreground">
-                    No upcoming rebirths on this path.
+                    <span role="status">
+                      {currentRebirth === path.length
+                        ? "No upcoming rebirths on this path."
+                        : "No upcoming rebirths through the planned level."}
+                    </span>
                   </TableCell>
                 </TableRow>
               )}
-              {path.slice(currentRebirth).map((droids, index) => {
-                const level = currentRebirth + index + 1;
+              {visibleRebirths.map(({ droids, level }) => {
                 const requirements = droids.map(([name, variant]) => {
                   const ownedRank = variantRank(ownedDroids.get(name));
                   const requiredRank = variantRank(variant);
