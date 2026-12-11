@@ -102,6 +102,8 @@ const droidPrices: Readonly<Partial<Record<string, DroidPrice>>> = {
   "X-ONK": ["mythic", "360M 1.44B 2.88B 8.64B 288B 1.69T 10.08T 60.48T", "fusion"],
 };
 
+export const pricedDroidNames = Object.keys(droidPrices);
+
 export function getDroidPrice(name: string, variant: (typeof droidVariants)[number]) {
   const droid = droidPrices[name];
   if (!droid) return;
